@@ -1,0 +1,22 @@
+version: 1
+
+documents:
+  path: ./docs
+  extensions: [".md"]
+
+chunking:
+  strategy: fixed_window   # registered by custom_chunker.py
+  size: 400
+  overlap: 0
+
+embeddings:
+  provider: huggingface
+  model: BAAI/bge-small-en-v1.5
+
+llm:
+  provider: ollama
+  model: qwen2.5:0.5b
+
+vector_store:
+  provider: chroma
+  path: ./.pilotrag/index

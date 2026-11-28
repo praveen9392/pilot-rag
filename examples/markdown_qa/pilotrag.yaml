@@ -1,0 +1,29 @@
+version: 1
+
+documents:
+  path: ./docs
+  extensions: [".md"]
+
+chunking:
+  strategy: recursive_markdown
+  size: 800
+  overlap: 150
+
+# Free, local Hugging Face embeddings (pip install "pilotrag[huggingface]").
+# The first run downloads the model weights (~130 MB) and caches them.
+embeddings:
+  provider: huggingface
+  model: BAAI/bge-small-en-v1.5
+
+llm:
+  provider: ollama
+  model: qwen2.5:0.5b
+  temperature: 0.0
+
+vector_store:
+  provider: chroma
+  path: ./.pilotrag/index
+
+retrieval:
+  strategy: dense
+  top_k: 4

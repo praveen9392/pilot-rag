@@ -1,0 +1,30 @@
+# Dependabot: weekly dependency updates for pip and GitHub Actions.
+# Runtime floors live in pyproject.toml; the minimum-resolution CI job
+# (constraints in .github/workflows/ci.yml) guards the declared minimums.
+
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    labels: ["dependencies"]
+    groups:
+      langchain-stack:
+        applies-to: version-updates
+        patterns:
+          - "langchain-*"
+      test-tooling:
+        applies-to: version-updates
+        patterns:
+          - "pytest"
+          - "pytest-*"
+          - "hypothesis"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    labels: ["dependencies", "ci"]

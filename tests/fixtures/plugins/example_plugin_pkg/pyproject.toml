@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pilotrag-example-plugin"
+version = "0.1.0"
+description = "Test-only PilotRAG plugin: whole-document chunker via entry point."
+requires-python = ">=3.10"
+
+[project.entry-points."pilotrag.chunkers"]
+example_whole_doc = "example_plugin_pkg.chunker:WHOLE_DOC_CHUNKER_SPEC"
+
+[tool.setuptools.packages.find]
+where = ["src"]

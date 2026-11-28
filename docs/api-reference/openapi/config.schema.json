@@ -1,0 +1,176 @@
+{
+  "$defs": {
+    "DocumentsSettings": {
+      "additionalProperties": false,
+      "description": "Source directory settings and file policy.",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "extensions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Extensions",
+          "type": "array"
+        },
+        "follow_symlinks": {
+          "default": false,
+          "title": "Follow Symlinks",
+          "type": "boolean"
+        },
+        "include_hidden": {
+          "default": false,
+          "title": "Include Hidden",
+          "type": "boolean"
+        },
+        "max_file_size_mb": {
+          "default": 5.0,
+          "title": "Max File Size Mb",
+          "type": "number"
+        },
+        "on_error": {
+          "default": "fail",
+          "enum": [
+            "fail",
+            "skip"
+          ],
+          "title": "On Error",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "DocumentsSettings",
+      "type": "object"
+    },
+    "GenerationSettings": {
+      "additionalProperties": false,
+      "description": "Answer generation settings.",
+      "properties": {
+        "insufficient_evidence_message": {
+          "default": "I could not find enough information in the documents to answer.",
+          "title": "Insufficient Evidence Message",
+          "type": "string"
+        },
+        "max_context_chunks": {
+          "default": 8,
+          "minimum": 1,
+          "title": "Max Context Chunks",
+          "type": "integer"
+        }
+      },
+      "title": "GenerationSettings",
+      "type": "object"
+    },
+    "LoggingSettings": {
+      "additionalProperties": false,
+      "description": "Logging behavior for the CLI; library users configure logging themselves.",
+      "properties": {
+        "level": {
+          "default": "INFO",
+          "title": "Level",
+          "type": "string"
+        },
+        "format": {
+          "default": "text",
+          "enum": [
+            "text",
+            "json"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "redact": {
+          "default": true,
+          "title": "Redact",
+          "type": "boolean"
+        },
+        "log_content": {
+          "default": false,
+          "title": "Log Content",
+          "type": "boolean"
+        }
+      },
+      "title": "LoggingSettings",
+      "type": "object"
+    },
+    "ProviderSection": {
+      "additionalProperties": true,
+      "description": "A provider section whose options are validated by the provider's own model.",
+      "properties": {
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider"
+      ],
+      "title": "ProviderSection",
+      "type": "object"
+    },
+    "StrategySection": {
+      "additionalProperties": true,
+      "description": "A strategy section whose options are validated by the strategy's own model.",
+      "properties": {
+        "strategy": {
+          "title": "Strategy",
+          "type": "string"
+        }
+      },
+      "required": [
+        "strategy"
+      ],
+      "title": "StrategySection",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Root configuration model validated from YAML or a mapping.",
+  "properties": {
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "documents": {
+      "$ref": "#/$defs/DocumentsSettings"
+    },
+    "chunking": {
+      "$ref": "#/$defs/StrategySection"
+    },
+    "embeddings": {
+      "$ref": "#/$defs/ProviderSection"
+    },
+    "llm": {
+      "$ref": "#/$defs/ProviderSection"
+    },
+    "vector_store": {
+      "$ref": "#/$defs/ProviderSection"
+    },
+    "retrieval": {
+      "$ref": "#/$defs/StrategySection"
+    },
+    "reranking": {
+      "$ref": "#/$defs/StrategySection"
+    },
+    "generation": {
+      "$ref": "#/$defs/GenerationSettings"
+    },
+    "logging": {
+      "$ref": "#/$defs/LoggingSettings"
+    }
+  },
+  "required": [
+    "documents",
+    "chunking",
+    "embeddings",
+    "llm",
+    "vector_store"
+  ],
+  "title": "PilotRAGSettings",
+  "type": "object"
+}

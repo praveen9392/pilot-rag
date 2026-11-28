@@ -1,0 +1,176 @@
+# PilotRAG CI. Stages (see docs/deployment/deployment-process.md and
+# docs/testing/test-strategy.md):
+#   (1) lint + format + mypy + import-linter
+#   (2) test matrix (Python 3.10-3.13 x ubuntu/windows/macos) + lowest/highest
+#       dependency-resolution jobs
+#   (3) integration (real local Chroma)
+#   (4) build + packaging checks
+#   (5) docs (placeholder until docs tooling lands)
+#
+# Test selection: pyproject's pytest addopts already deselects the ollama,
+# huggingface, packaging and perf markers; the explicit `-m` expressions below
+# repeat that (a later `-m` overrides the addopts one) and add `integration`.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: stage-1 / lint, types, architecture
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install package with dev tooling
+        run: pip install -e ".[dev]"
+      - name: Ruff lint
+        run: ruff check src tests examples scripts
+      - name: Ruff format check
+        run: ruff format --check src tests examples scripts
+      - name: Mypy (strict)
+        run: mypy
+      - name: Import-linter contracts
+        run: lint-imports
+
+  tests:
+    name: stage-2 / pytest py${{ matrix.python-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install package with dev tooling
+        run: pip install -e ".[dev]"
+      - name: Run unit, contract and fake-e2e tests
+        # integration/ollama need real services (stage 3 / nightly), huggingface
+        # downloads model weights, packaging tests build and install wheels
+        # (slow), perf runs in the nightly job.
+        run: pytest -m "not integration and not ollama and not huggingface and not packaging and not perf"
+
+  dependency-resolution:
+    name: stage-2 / ${{ matrix.resolution }} dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        resolution: [minimum, latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.resolution == 'minimum' && '3.10' || '3.13' }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Write minimum-version constraints
+        if: matrix.resolution == 'minimum'
+        run: |
+          cat > constraints-min.txt <<'EOF'
+          # Oldest supported floor of every runtime dependency (keep in sync
+          # with pyproject.toml; dev tooling is intentionally unconstrained).
+          pydantic==2.7.*
+          PyYAML==6.0.1
+          typer==0.12.*
+          filelock==3.16.*
+          langchain-core==1.0.*
+          langchain-ollama==1.0.*
+          chromadb==1.0.*
+          python-dotenv==1.0.*
+          EOF
+      - name: Install (minimum pinned)
+        if: matrix.resolution == 'minimum'
+        run: pip install --upgrade-strategy eager -c constraints-min.txt -e ".[dev]"
+      - name: Install (latest)
+        if: matrix.resolution == 'latest'
+        run: pip install --upgrade-strategy eager -e ".[dev]"
+      - name: Run fast test subset
+        run: pytest -m "not integration and not ollama and not huggingface and not packaging and not perf"
+
+  integration:
+    name: stage-3 / integration (real local Chroma)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install package with dev tooling (Chroma included)
+        run: pip install -e ".[dev]"
+      - name: Run integration tests
+        run: python -m pytest -m integration -q
+
+  packaging:
+    name: stage-4 / build and packaging checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install package with dev tooling (build/twine/check-wheel-contents)
+        run: pip install -e ".[dev]"
+      - name: Build sdist and wheel
+        run: python -m build
+      - name: Twine metadata check (strict)
+        run: python -m twine check --strict dist/*
+      - name: Wheel contents check
+        run: python -m check_wheel_contents dist/*.whl
+      - name: Verify wheel contents (py.typed, hygiene, entry points)
+        run: python scripts/verify_wheel_contents.py dist/*.whl
+      - name: Clean-venv smoke - core only
+        run: |
+          python -m venv /tmp/venv-core
+          /tmp/venv-core/bin/pip install --disable-pip-version-check dist/*.whl
+          /tmp/venv-core/bin/python -c "import pilotrag; print(pilotrag.__version__)"
+          /tmp/venv-core/bin/pilotrag --version
+      - name: Clean-venv smoke - [local] extras
+        run: |
+          python -m venv /tmp/venv-local
+          wheel_path=$(ls dist/*.whl)
+          /tmp/venv-local/bin/pip install --disable-pip-version-check "pilotrag[local] @ file://${PWD}/${wheel_path}"
+          /tmp/venv-local/bin/python -c "import chromadb, langchain_core, langchain_ollama, sentence_transformers; print('extras-ok')"
+          /tmp/venv-local/bin/python -c "import pilotrag; print(pilotrag.__version__)"
+          /tmp/venv-local/bin/pilotrag --version
+
+  docs:
+    name: stage-5 / docs build (placeholder)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Placeholder for docs tooling
+        run: |
+          echo "No docs build tooling is configured yet; docs/ is plain Markdown."
+          echo "This job keeps the CI stage list mapped 1:1 onto jobs in the meantime."

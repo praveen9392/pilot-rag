@@ -1,0 +1,197 @@
+# PilotRAG release pipeline (see docs/deployment/deployment-process.md).
+#
+# OPTIONAL automated publishing. Releases are normally uploaded by hand with
+# twine (docs/deployment/deployment-process.md). On a `v*` tag push the `build`
+# job always runs (a safe verification of the artifacts); the publish jobs below
+# run only when the repository variable TRUSTED_PUBLISHING is set to `true`
+# (Settings -> Secrets and variables -> Actions -> Variables) after Trusted
+# Publishing has been configured on PyPI/TestPyPI.
+#
+# Flow on a `v*` tag push:
+#   build (sdist + wheel, twine check --strict, check-wheel-contents,
+#   scripts/verify_wheel_contents.py)
+#     -> publish to TestPyPI via Trusted Publishing (OIDC, environment `testpypi`)
+#     -> install smoke from TestPyPI (core-only install, import + CLI + fake e2e)
+#     -> publish to PyPI via Trusted Publishing (environment `pypi`)
+#     -> GitHub Release with the artifacts.
+#
+# One-time setup in the GitHub/Pypi UIs (no tokens or secrets live in this file):
+#   * TestPyPI: add a "pending publisher" for this repo pointing at
+#     .github/workflows/release.yml and the environment name `testpypi`.
+#   * PyPI: add a trusted publisher for the same workflow and environment `pypi`,
+#     and configure the `pypi` GitHub environment with "Required reviewers" so
+#     the production publish waits for explicit human approval.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and verify distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install build tooling
+        run: pip install build twine check-wheel-contents
+      - name: Build sdist and wheel
+        run: python -m build
+      - name: Twine metadata check (strict)
+        run: python -m twine check --strict dist/*
+      - name: Wheel contents check
+        run: python -m check_wheel_contents dist/*.whl
+      - name: Verify wheel contents (py.typed, hygiene, entry points)
+        run: python scripts/verify_wheel_contents.py dist/*.whl
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: distribution
+          path: dist/
+          if-no-files-found: error
+
+  publish-testpypi:
+    name: Publish to TestPyPI (trusted publishing)
+    needs: build
+    # Opt-in: skipped (together with every job that needs it) unless enabled.
+    if: ${{ vars.TRUSTED_PUBLISHING == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: testpypi
+    permissions:
+      id-token: write  # OIDC for trusted publishing; no API tokens used
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: distribution
+          path: dist/
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  install-smoke-testpypi:
+    name: Install smoke from TestPyPI
+    needs: publish-testpypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # pilotrag itself must come from TestPyPI; the PyPI extra index supplies
+      # the pinned dependencies, which TestPyPI does not mirror completely.
+      - name: Install core-only from TestPyPI
+        run: >
+          pip install --index-url https://test.pypi.org/simple/
+          --extra-index-url https://pypi.org/simple/
+          "pilotrag==${GITHUB_REF_NAME#v}"
+      - name: Import and CLI smoke
+        run: |
+          python -c "import pilotrag; print(pilotrag.__version__)"
+          pilotrag --version
+      - name: Fake-provider end-to-end smoke
+        run: |
+          python - <<'EOF'
+          import sys
+          from pathlib import Path
+
+          from pilotrag import RAG
+          from pilotrag.core.config import (
+              DocumentsSettings,
+              GenerationSettings,
+              LoggingSettings,
+              PilotRAGSettings,
+              ProviderSection,
+              StrategySection,
+          )
+          from pilotrag.testing.fakes import (
+              FakeChatModel,
+              FakeEmbeddingModel,
+              InMemoryVectorStoreFactory,
+          )
+
+          docs = Path("smoke-docs")
+          docs.mkdir(exist_ok=True)
+          (docs / "authentication.md").write_text(
+              "# Authentication\n\nUsers authenticate with API keys.\n",
+              encoding="utf-8",
+          )
+          settings = PilotRAGSettings(
+              documents=DocumentsSettings(path=str(docs)),
+              chunking=StrategySection(strategy="recursive_markdown", size=400, overlap=80),
+              embeddings=ProviderSection(provider="fake"),
+              llm=ProviderSection(provider="fake"),
+              vector_store=ProviderSection(provider="fake", path="smoke-index"),
+              retrieval=StrategySection(strategy="dense", top_k=3),
+              reranking=StrategySection(strategy="none"),
+              generation=GenerationSettings(),
+              logging=LoggingSettings(level="WARNING"),
+          )
+          overrides = {
+              "embeddings": FakeEmbeddingModel(dimension=64),
+              "chat": FakeChatModel(),
+              "store_factory": InMemoryVectorStoreFactory(),
+          }
+          with RAG.from_settings(settings, overrides_components=overrides) as rag:
+              report = rag.ingest()
+              assert report.status == "success", report
+              answer = rag.query("How do users authenticate?")
+              assert answer.status == "answered", answer
+              assert answer.sources, answer
+              assert answer.sources[0].relative_path == "authentication.md", answer
+          print("testpypi-smoke-ok")
+          EOF
+
+  publish-pypi:
+    name: Publish to PyPI (manual approval via environment)
+    needs: [build, install-smoke-testpypi]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      # Configure this environment with "Required reviewers" in the GitHub UI
+      # so this job waits for explicit human approval before publishing.
+    permissions:
+      id-token: write  # OIDC for trusted publishing; no API tokens used
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: distribution
+          path: dist/
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    name: Create GitHub release with artifacts
+    needs: publish-pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write  # create the GitHub release for the tag
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: distribution
+          path: dist/
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}  # ephemeral workflow token, not a stored secret
+          GH_REPO: ${{ github.repository }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --title "PilotRAG $GITHUB_REF_NAME"
+          --generate-notes

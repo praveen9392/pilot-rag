@@ -1,0 +1,44 @@
+# Pre-commit hooks for PilotRAG. Install with:
+#   pip install pre-commit && pre-commit install
+# Run on every file with: pre-commit run --all-files
+#
+# CI runs ruff/mypy/import-linter on every push (.github/workflows/ci.yml);
+# the mypy hook below stays optional/commented to keep commits fast.
+
+repos:
+  # Secrets scanning (no baseline file needed; fails on any staged secret).
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  # Lint and format (same versions as the dev extra in pyproject.toml).
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.0
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  # Basic hygiene.
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: debug-statements
+      - id: mixed-line-ending
+        args: [--fix=lf]
+
+  # Optional: strict mypy on staged files (slow; CI gates on mypy anyway).
+  # The pydantic plugin from pyproject.toml is not available in the isolated
+  # hook environment, so keep this in sync manually if you enable it.
+  # - repo: https://github.com/pre-commit/mirrors-mypy
+  #   rev: v2.4.0
+  #   hooks:
+  #     - id: mypy
+  #       args: ["--strict"]
+  #       additional_dependencies: ["pydantic>=2.7,<3", "types-PyYAML>=6.0"]

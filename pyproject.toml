@@ -1,0 +1,233 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pilotrag"
+dynamic = ["version"]
+description = "Markdown-first, local-first Retrieval-Augmented Generation for Python developers."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Praveenkumar B" }]
+keywords = [
+  "rag",
+  "retrieval",
+  "embeddings",
+  "llm",
+  "markdown",
+  "chroma",
+  "ollama",
+  "huggingface",
+  "sentence-transformers",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Typing :: Typed",
+]
+dependencies = [
+  "pydantic>=2.7,<3",
+  "PyYAML>=6.0.1,<7",
+  "typer>=0.12,<1",
+  "filelock>=3.16,<5",
+]
+
+[project.optional-dependencies]
+ollama = ["langchain-core>=1.0,<2", "langchain-ollama>=1.0,<2"]
+chroma = ["chromadb>=1.0,<2"]
+huggingface = ["sentence-transformers>=3,<7"]
+local = ["pilotrag[huggingface,ollama,chroma]"]
+dotenv = ["python-dotenv>=1.0,<2"]
+# dev deliberately omits the huggingface extra: torch is a multi-GB install and
+# every Hugging Face unit test uses a fake module. Add it for `pytest -m huggingface`.
+dev = [
+  "pilotrag[ollama,chroma,dotenv]",
+  "pytest>=8,<10",
+  "pytest-asyncio>=1.0,<2",
+  "pytest-cov>=5,<8",
+  "pytest-httpx>=0.30,<0.37",
+  "types-PyYAML>=6.0",
+  "hypothesis>=6,<7",
+  "ruff>=0.17,<0.18",
+  "mypy>=2.4,<3",
+  "import-linter>=2.0,<3",
+  "build>=1.2",
+  "twine>=6",
+  "check-wheel-contents>=0.6",
+]
+
+[project.urls]
+Homepage = "https://github.com/praveen9392/pilot-rag"
+Documentation = "https://github.com/praveen9392/pilot-rag/blob/main/docs/index.md"
+Repository = "https://github.com/praveen9392/pilot-rag.git"
+Issues = "https://github.com/praveen9392/pilot-rag/issues"
+Changelog = "https://github.com/praveen9392/pilot-rag/blob/main/docs/releases/release-notes.md"
+
+[project.scripts]
+pilotrag = "pilotrag.cli.main:app"
+
+[project.entry-points."pilotrag.sources"]
+local_directory = "pilotrag.ingestion.sources.providers:SOURCE_SPEC"
+
+[project.entry-points."pilotrag.loaders"]
+markdown = "pilotrag.ingestion.loaders.providers:LOADER_SPEC"
+
+[project.entry-points."pilotrag.chunkers"]
+recursive_markdown = "pilotrag.ingestion.chunking:CHUNKER_SPEC"
+
+[project.entry-points."pilotrag.embeddings"]
+ollama = "pilotrag.embeddings.providers:EMBEDDINGS_SPEC"
+huggingface = "pilotrag.embeddings.providers:HUGGINGFACE_EMBEDDINGS_SPEC"
+
+[project.entry-points."pilotrag.chat_models"]
+ollama = "pilotrag.generation.providers:CHAT_SPEC"
+
+[project.entry-points."pilotrag.vector_stores"]
+chroma = "pilotrag.vector_stores.providers:VECTOR_STORE_SPEC"
+
+[project.entry-points."pilotrag.retrievers"]
+dense = "pilotrag.retrieval:RETRIEVER_SPEC"
+
+[project.entry-points."pilotrag.rerankers"]
+none = "pilotrag.retrieval.rerankers:RERANKER_SPEC"
+
+[project.entry-points."pilotrag.query_rewriters"]
+identity = "pilotrag.retrieval:TRANSFORMER_SPEC"
+
+[tool.hatch.version]
+path = "src/pilotrag/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pilotrag"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/pilotrag", "tests", "docs", "examples", "README.md", "LICENSE"]
+exclude = ["**/__pycache__", "**/.pilotrag", "**/*.egg-info"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests", "examples", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "C4", "SIM", "RUF"]
+ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["RUF012"]
+
+[tool.mypy]
+strict = true
+python_version = "3.10"
+files = ["src"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["chromadb.*", "langchain_chroma.*", "sentence_transformers.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+# Plain `pytest` stays fast and offline: real-service, model-download, wheel-build
+# and benchmark tests are deselected. An explicit `-m` on the command line
+# (e.g. `pytest -m huggingface`) comes later and therefore wins.
+addopts = "--strict-markers -m 'not ollama and not huggingface and not packaging and not perf'"
+markers = [
+  "ollama: tests requiring a local Ollama server (deselected by default)",
+  "huggingface: tests loading a real Hugging Face model; downloads weights (deselected by default)",
+  "packaging: wheel build and clean-venv install smoke tests (slow; deselected by default)",
+  "integration: tests using a real local vector store",
+  "e2e: end-to-end tests",
+  "security: security-focused tests",
+  "architecture: import and architecture rule tests",
+  "perf: performance benchmarks (deselected by default)",
+]
+
+[tool.coverage.run]
+source = ["src/pilotrag"]
+branch = true
+
+[tool.coverage.report]
+exclude_also = ["if TYPE_CHECKING:"]
+
+[tool.importlinter]
+root_packages = ["pilotrag"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layered architecture: facade/cli > bootstrap > pipelines > capabilities > interfaces > core"
+type = "layers"
+layers = [
+  "pilotrag.facade | pilotrag.cli",
+  "pilotrag.bootstrap",
+  "pilotrag.pipelines",
+  "pilotrag.generation | pilotrag.embeddings | pilotrag.vector_stores | pilotrag.ingestion | pilotrag.retrieval | pilotrag.prompts | pilotrag.evaluation | pilotrag.observability",
+  "pilotrag.interfaces",
+  "pilotrag.core",
+]
+
+[[tool.importlinter.contracts]]
+name = "Capability packages are mutually independent"
+type = "independence"
+modules = [
+  "pilotrag.generation",
+  "pilotrag.embeddings",
+  "pilotrag.vector_stores",
+  "pilotrag.ingestion",
+  "pilotrag.retrieval",
+  "pilotrag.prompts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Framework imports are confined to designated provider modules and the CLI"
+type = "forbidden"
+source_modules = [
+  "pilotrag.core",
+  "pilotrag.interfaces",
+  "pilotrag.pipelines",
+  "pilotrag.bootstrap",
+  "pilotrag.facade",
+  "pilotrag.prompts",
+  "pilotrag.evaluation",
+  "pilotrag.observability",
+  "pilotrag.testing",
+  "pilotrag.ingestion",
+  "pilotrag.retrieval",
+]
+forbidden_modules = [
+  "langchain",
+  "langchain_ollama",
+  "langchain_chroma",
+  "chromadb",
+  "typer",
+  "sentence_transformers",
+  "torch",
+]
+
+[[tool.importlinter.contracts]]
+name = "Pipelines never import provider implementations"
+type = "forbidden"
+source_modules = [
+  "pilotrag.pipelines",
+]
+forbidden_modules = [
+  "pilotrag.generation.providers",
+  "pilotrag.embeddings.providers",
+  "pilotrag.vector_stores.providers",
+  "pilotrag.ingestion.sources.providers",
+  "pilotrag.ingestion.loaders.providers",
+  "pilotrag.ingestion.chunking.recursive_markdown",
+  "pilotrag.retrieval.dense",
+  "pilotrag.retrieval.query_rewriter",
+  "pilotrag.retrieval.rerankers",
+]
