@@ -54,7 +54,7 @@ jobs:
       - name: Verify wheel contents (py.typed, hygiene, entry points)
         run: python scripts/verify_wheel_contents.py dist/*.whl
       - name: Upload distribution artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: distribution
           path: dist/
