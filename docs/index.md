@@ -54,8 +54,8 @@ below, and [releases/release-notes.md](releases/release-notes.md).**
   [deployment process](deployment/deployment-process.md#manual-release-with-twine).
 - GitHub CI run 6 on `8d1b093` (the deterministic-test fix): every test job on Linux,
   macOS and Windows, "latest dependencies", lint/types/architecture, integration and
-  docs passed. Only "minimum dependencies" failed at its install step; the cause is
-  fixed locally (dependency floors raised, not yet committed or pushed), see the tracker.
+  docs passed. Only "minimum dependencies" failed at its install step; the cause was
+  fixed in `88d24f5` (dependency floors raised) and the full CI run on that commit is green.
 - Dependabot (`.github/dependabot.yml`) opened four pull requests for newer GitHub Actions
   versions right after the first push. They are not to be merged until `main` is green.
 
@@ -90,10 +90,10 @@ Work items since the first push (newest first). Update this table with every cha
 | Item | Status | Notes |
 | --- | --- | --- |
 | Make the lifecycle concurrency test deterministic (Linux/macOS CI failure) | Done locally, not committed | `tests/unit/pipelines/test_index_lifecycle.py`: workers signal each completed query and the main thread waits for queries after every re-ingest instead of relying on thread scheduling. Product code unchanged |
-| Fix "minimum dependencies" CI job (install step) | Done locally, not committed | Root cause: `pydantic==2.7.*` conflicts with `ollama` 0.6 (`pydantic>=2.9`). Floors raised in `pyproject.toml`, `ci.yml` constraints and `.pre-commit-config.yaml` to `pydantic>=2.9` and `typer>=0.16` (typer 0.12 breaks on Click 8.2+); `tests/unit/cli/test_cli_happy_path.py` helper tolerates Click 8.1. Verified in Docker (Python 3.10): 309 passed |
+| Fix "minimum dependencies" CI job (install step) | Done | Root cause: `pydantic==2.7.*` conflicts with `ollama` 0.6 (`pydantic>=2.9`). Floors raised in `pyproject.toml`, `ci.yml` constraints and `.pre-commit-config.yaml` to `pydantic>=2.9` and `typer>=0.16` (typer 0.12 breaks on Click 8.2+); `tests/unit/cli/test_cli_happy_path.py` helper tolerates Click 8.1. Verified in Docker (Python 3.10): 309 passed |
 | Verify Linux Python 3.10 and 3.13, macOS and "latest dependencies" after the test fix | Done 2026-11-29 | All green in GitHub CI run 6 on `8d1b093` |
 | Commit and push the test fix | Done 2026-11-29 | `8d1b093` pushed to `main` |
-| Push the dependency-floor fix and confirm the full CI run is green | Pending | Needs approval to push; commit without a co-author line |
+| Push the dependency-floor fix and confirm the full CI run is green | Done 2026-11-29 | `88d24f5` pushed; GitHub CI run on it: all jobs passed (including minimum dependencies and packaging) |
 | Dependabot PRs #1-#4 (actions checkout 4 to 7, setup-python 5 to 7, upload-artifact 4 to 7, download-artifact 4 to 8) | Open | Merge only after `main` CI is green and each PR's own run passes, or close them. Delete `dependabot.yml` to opt out |
 | Local assistant rules (`CLAUDE.md`, git-ignored): subagents default to the cheaper model; large scratch files are searched, not read whole | Done | Local only; not part of the published package |
 | Publish 0.1.0 with twine (TestPyPI, then PyPI) | Blocked on green CI | Set the date on the `0.1.0` heading first |
