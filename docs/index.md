@@ -52,12 +52,12 @@ below, and [releases/release-notes.md](releases/release-notes.md).**
 - The code is on GitHub and project URLs are configured; the README uses absolute links.
   Publishing is manual with twine (TestPyPI first), see
   [deployment process](deployment/deployment-process.md#manual-release-with-twine).
-- GitHub CI on `main` is red on Linux and macOS (all Python versions) because one
-  timing-dependent concurrency test failed there; Windows jobs pass. The test has been
-  made deterministic locally (not committed or pushed yet), see the tracker below.
+- GitHub CI run 6 on `8d1b093` (the deterministic-test fix): every test job on Linux,
+  macOS and Windows, "latest dependencies", lint/types/architecture, integration and
+  docs passed. Only "minimum dependencies" failed at its install step; the cause is
+  fixed locally (dependency floors raised, not yet committed or pushed), see the tracker.
 - Dependabot (`.github/dependabot.yml`) opened four pull requests for newer GitHub Actions
-  versions right after the first push. They inherit the red CI and are not to be merged
-  until `main` is green.
+  versions right after the first push. They are not to be merged until `main` is green.
 
 ### Verification
 
@@ -70,8 +70,14 @@ Results of the final backend verification:
   container (Python 3.12, clean export of the pushed commit, CI's own test command): 1 test
   failed (`test_queries_on_threads_survive_in_process_reingest`), 308 passed. After the
   test fix: 309 passed, and the test passed 40 of 40 repeats on a single CPU.
-  Python 3.10, 3.13 and the minimum-dependencies install could not be verified (Docker
-  network dropped mid-run).
+  Python 3.10 and 3.13 on Linux, macOS and the latest-dependencies job were then
+  confirmed green by GitHub CI run 6.
+- Minimum-dependencies install (2026-11-29, Docker, Python 3.10): `pydantic==2.7.*` could
+  not coexist with `ollama` 0.6 (needs `pydantic>=2.9`), so pip backtracked for about 16
+  minutes and failed. After raising the floors to `pydantic>=2.9` and `typer>=0.16`
+  (`typer` 0.12 breaks with Click 8.2+ and the CLI tests failed), the minimum install
+  resolves and the fast suite gives 309 passed, 2 skipped. One CLI test helper also read
+  `result.stderr`, which Click 8.1 does not capture separately; it now tolerates that.
 - End to end with the real stack (`pilotrag ingest` then `pilotrag query` using
   Hugging Face `bge-small`, Ollama `qwen2.5:0.5b` and Chroma): correct answer with
   sources; a frontmatter filter and a multi-key filter verified; a document with a
@@ -84,10 +90,10 @@ Work items since the first push (newest first). Update this table with every cha
 | Item | Status | Notes |
 | --- | --- | --- |
 | Make the lifecycle concurrency test deterministic (Linux/macOS CI failure) | Done locally, not committed | `tests/unit/pipelines/test_index_lifecycle.py`: workers signal each completed query and the main thread waits for queries after every re-ingest instead of relying on thread scheduling. Product code unchanged |
-| Verify the fix on Linux Python 3.10 and 3.13 | Pending | Docker network failed mid-run; rerun |
-| Investigate "minimum dependencies" CI job failing at the install step | Pending | Not reproduced yet; pip spent a long time backtracking (`langsmith`, `kubernetes`, `keyring`) under the minimum-version constraints, then the network dropped. Likely a resolution conflict or timeout |
-| Check macOS and "latest dependencies" jobs after the fix | Pending | Expected to share the same root cause; confirm on the next CI run |
-| Commit and push the test fix, confirm `main` CI is green | Pending | Needs approval to push; commit without a co-author line |
+| Fix "minimum dependencies" CI job (install step) | Done locally, not committed | Root cause: `pydantic==2.7.*` conflicts with `ollama` 0.6 (`pydantic>=2.9`). Floors raised in `pyproject.toml`, `ci.yml` constraints and `.pre-commit-config.yaml` to `pydantic>=2.9` and `typer>=0.16` (typer 0.12 breaks on Click 8.2+); `tests/unit/cli/test_cli_happy_path.py` helper tolerates Click 8.1. Verified in Docker (Python 3.10): 309 passed |
+| Verify Linux Python 3.10 and 3.13, macOS and "latest dependencies" after the test fix | Done 2026-11-29 | All green in GitHub CI run 6 on `8d1b093` |
+| Commit and push the test fix | Done 2026-11-29 | `8d1b093` pushed to `main` |
+| Push the dependency-floor fix and confirm the full CI run is green | Pending | Needs approval to push; commit without a co-author line |
 | Dependabot PRs #1-#4 (actions checkout 4 to 7, setup-python 5 to 7, upload-artifact 4 to 7, download-artifact 4 to 8) | Open | Merge only after `main` CI is green and each PR's own run passes, or close them. Delete `dependabot.yml` to opt out |
 | Local assistant rules (`CLAUDE.md`, git-ignored): subagents default to the cheaper model; large scratch files are searched, not read whole | Done | Local only; not part of the published package |
 | Publish 0.1.0 with twine (TestPyPI, then PyPI) | Blocked on green CI | Set the date on the `0.1.0` heading first |
@@ -106,8 +112,8 @@ Details and acceptance criteria per phase: [requirements/overview.md](requiremen
 
 ### Next steps
 
-1. Get CI green: finish verifying the fix (Python 3.10/3.13, minimum-dependencies install),
-   commit and push it, then decide on the Dependabot PRs (see the tracker).
+1. Get CI green: push the dependency-floor fix and confirm the "minimum dependencies"
+   job passes, then decide on the Dependabot PRs (see the tracker).
 2. Publish `0.1.0` with twine (TestPyPI, then PyPI, see
    [deployment process](deployment/deployment-process.md#manual-release-with-twine)); bump the
    version in `src/pilotrag/_version.py` (single source of truth) if releasing a new number.

@@ -94,9 +94,9 @@ jobs:
           cat > constraints-min.txt <<'EOF'
           # Oldest supported floor of every runtime dependency (keep in sync
           # with pyproject.toml; dev tooling is intentionally unconstrained).
-          pydantic==2.7.*
+          pydantic==2.9.*
           PyYAML==6.0.1
-          typer==0.12.*
+          typer==0.16.*
           filelock==3.16.*
           langchain-core==1.0.*
           langchain-ollama==1.0.*

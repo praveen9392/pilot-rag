@@ -164,7 +164,11 @@ def install_engine(monkeypatch: pytest.MonkeyPatch, engine: StubEngine) -> None:
 
 def combined_output(result: Any) -> str:
     """Return stdout and stderr combined regardless of click version."""
-    return result.output + (result.stderr or "")
+    try:
+        stderr = result.stderr or ""
+    except ValueError:
+        stderr = ""
+    return result.output + stderr
 
 
 class TestCliIngest:

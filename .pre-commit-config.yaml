@@ -41,4 +41,4 @@ repos:
   #   hooks:
   #     - id: mypy
   #       args: ["--strict"]
-  #       additional_dependencies: ["pydantic>=2.7,<3", "types-PyYAML>=6.0"]
+  #       additional_dependencies: ["pydantic>=2.9,<3", "types-PyYAML>=6.0"]

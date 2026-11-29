@@ -94,6 +94,10 @@ published before this release.
   releases; `docs/index.md` carries project status), a step-by-step README, runnable
   `examples/markdown_qa` (Hugging Face embeddings, Ollama chat) and
   `examples/custom_chunker` (offline, uses the shipped fakes).
+- **Dependency floors verified**: the lowest supported versions are now installable
+  together and pass the fast test suite on Python 3.10 (`pydantic>=2.9`, because the
+  Ollama client needs it, and `typer>=0.16`, the first release verified against Click
+  8.2 and newer).
 
 ### Known limitations
 
