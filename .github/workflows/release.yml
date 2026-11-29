@@ -72,7 +72,7 @@ jobs:
       id-token: write  # OIDC for trusted publishing; no API tokens used
     steps:
       - name: Download distribution artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: distribution
           path: dist/
@@ -167,7 +167,7 @@ jobs:
       id-token: write  # OIDC for trusted publishing; no API tokens used
     steps:
       - name: Download distribution artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: distribution
           path: dist/
@@ -183,7 +183,7 @@ jobs:
       contents: write  # create the GitHub release for the tag
     steps:
       - name: Download distribution artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: distribution
           path: dist/
