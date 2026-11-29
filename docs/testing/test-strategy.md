@@ -57,3 +57,24 @@ percent line and 85 percent branch on `core` and `pipelines`, and 80 percent ove
 - Use `tmp_path` for documents and indexes; never write into the repository.
 - Mark real-service tests with the right marker so they stay opt-in.
 - Cases by area: [test-cases](test-cases/README.md).
+- Concurrency tests must synchronize on events or counters (for example, wait until
+  N queries completed after each re-ingest), never on `sleep` or on thread scheduling.
+  With fake providers a re-ingest takes milliseconds, so a test that merely starts
+  worker threads can pass on Windows and fail on Linux/macOS when the main thread
+  finishes before any worker runs. This broke the first CI run on `main`
+  (`test_queries_on_threads_survive_in_process_reingest`).
+
+## Reproducing CI on Linux locally
+
+Windows-only development hides POSIX failures (for example the symlink tests are
+skipped on Windows without privileges). With Docker running, export the committed tree
+and run CI's own commands in a clean container:
+
+```bash
+git archive main | docker run --rm -i python:3.12-slim bash -c \
+  "mkdir /w && tar -x -C /w && cd /w && pip install -q -e '.[dev]' && \
+   pytest -m 'not integration and not ollama and not huggingface and not packaging and not perf' -q"
+```
+
+To expose timing-dependent tests, repeat one test many times with `--cpus=1`. On Windows
+Git Bash set `MSYS_NO_PATHCONV=1` before `docker run`.

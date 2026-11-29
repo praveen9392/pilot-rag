@@ -32,3 +32,7 @@ Thumbs.db
 
 # Local agent skills (copied from the user's Windsurf skills; never commit)
 .claude/skills/
+
+# Local assistant instructions (contain local machine paths; never commit)
+CLAUDE.md
+HANDOFF.md

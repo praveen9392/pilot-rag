@@ -214,28 +214,56 @@ class TestConcurrentQueriesDuringIngest:
         rag.ingest()
         errors: list[BaseException] = []
         stop = threading.Event()
+        progress = threading.Condition()
+        completed = 0
 
         def query_loop() -> None:
+            nonlocal completed
             while not stop.is_set():
                 try:
                     answer = rag.query("How do users authenticate?")
                     assert answer.status == "answered"
                 except BaseException as exc:
                     errors.append(exc)
+                    with progress:
+                        progress.notify_all()
                     return
+                with progress:
+                    completed += 1
+                    progress.notify_all()
+
+        def wait_for_more_queries(count: int) -> None:
+            """Block until ``count`` further queries finished (fail, never hang).
+
+            With fake providers a re-ingest takes milliseconds, so without this the
+            main thread can finish every re-ingest before any worker is scheduled
+            and no query would ever see the swapped-in index (timing-dependent on
+            Linux/macOS). ``len(workers) + 1`` completions guarantee at least one
+            query *started* after the call, because at most ``len(workers)`` can
+            already be in flight.
+            """
+            with progress:
+                target = completed + count
+                reached = progress.wait_for(lambda: completed >= target or bool(errors), 30)
+            assert reached, "query threads made no progress (deadlock?)"
 
         workers = [threading.Thread(target=query_loop) for _ in range(4)]
+        reingests = 3
         for worker in workers:
             worker.start()
         try:
-            for _ in range(3):
+            wait_for_more_queries(len(workers))
+            for _ in range(reingests):
                 rag.ingest()
+                wait_for_more_queries(len(workers) + 1)
         finally:
             stop.set()
             for worker in workers:
                 worker.join(timeout=30)
 
         assert errors == []
-        assert len(factory.opened) >= 2, "re-ingest must swap in the new generation"
+        # One store for the initial generation plus one per swapped-in generation
+        # (a query racing the swap may open extras, never fewer).
+        assert len(factory.opened) >= 1 + reingests, "re-ingest must swap in the new generation"
         rag.close()
         assert all(store.closed for store in factory.opened), "no store may leak"

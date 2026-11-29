@@ -32,8 +32,9 @@ below, and [releases/release-notes.md](releases/release-notes.md).**
 | --- | --- |
 | Package | `pilotrag` 0.1.0 (pre-1.0, classifier Alpha), MIT license |
 | Python | 3.10 - 3.13 |
-| Phase | Phase 1 (core RAG engine + CLI) complete and verified; ready for release preparation |
-| Last updated | 2026-11-28 |
+| Phase | Phase 1 (core RAG engine + CLI) complete; on GitHub; release blocked only by red CI on Linux/macOS (fix ready locally, see the tracker) |
+| Repository | <https://github.com/praveen9392/pilot-rag> (branch `main`, pushed 2026-11-28) |
+| Last updated | 2026-11-29 |
 
 ### Current state
 
@@ -48,9 +49,15 @@ below, and [releases/release-notes.md](releases/release-notes.md).**
   implemented and verified (see below).
 - The default embedder is Hugging Face `BAAI/bge-small-en-v1.5` (extra `huggingface`;
   `local` = huggingface + ollama + chroma); Ollama remains the chat provider.
-- Project URLs are configured and the README uses absolute links. Before the first PyPI
-  publish: push to GitHub, build `dist/` fresh and upload with twine (TestPyPI first), see
+- The code is on GitHub and project URLs are configured; the README uses absolute links.
+  Publishing is manual with twine (TestPyPI first), see
   [deployment process](deployment/deployment-process.md#manual-release-with-twine).
+- GitHub CI on `main` is red on Linux and macOS (all Python versions) because one
+  timing-dependent concurrency test failed there; Windows jobs pass. The test has been
+  made deterministic locally (not committed or pushed yet), see the tracker below.
+- Dependabot (`.github/dependabot.yml`) opened four pull requests for newer GitHub Actions
+  versions right after the first push. They inherit the red CI and are not to be merged
+  until `main` is green.
 
 ### Verification
 
@@ -59,10 +66,32 @@ Results of the final backend verification:
 - As of 2026-11-28: the default `pytest` run gives 330 passed, 4 skipped (Windows
   symlink privilege) and 12 deselected; `pytest -m integration` gives 22 passed;
   `pytest -m huggingface` gives 1 passed. ruff, mypy (strict) and import-linter are clean.
+- CI investigation (2026-11-29): reproduced the Linux failure locally in a Docker
+  container (Python 3.12, clean export of the pushed commit, CI's own test command): 1 test
+  failed (`test_queries_on_threads_survive_in_process_reingest`), 308 passed. After the
+  test fix: 309 passed, and the test passed 40 of 40 repeats on a single CPU.
+  Python 3.10, 3.13 and the minimum-dependencies install could not be verified (Docker
+  network dropped mid-run).
 - End to end with the real stack (`pilotrag ingest` then `pilotrag query` using
   Hugging Face `bge-small`, Ollama `qwen2.5:0.5b` and Chroma): correct answer with
   sources; a frontmatter filter and a multi-key filter verified; a document with a
   long single-line paragraph ingests.
+
+### Progress tracker
+
+Work items since the first push (newest first). Update this table with every change.
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Make the lifecycle concurrency test deterministic (Linux/macOS CI failure) | Done locally, not committed | `tests/unit/pipelines/test_index_lifecycle.py`: workers signal each completed query and the main thread waits for queries after every re-ingest instead of relying on thread scheduling. Product code unchanged |
+| Verify the fix on Linux Python 3.10 and 3.13 | Pending | Docker network failed mid-run; rerun |
+| Investigate "minimum dependencies" CI job failing at the install step | Pending | Not reproduced yet; pip spent a long time backtracking (`langsmith`, `kubernetes`, `keyring`) under the minimum-version constraints, then the network dropped. Likely a resolution conflict or timeout |
+| Check macOS and "latest dependencies" jobs after the fix | Pending | Expected to share the same root cause; confirm on the next CI run |
+| Commit and push the test fix, confirm `main` CI is green | Pending | Needs approval to push; commit without a co-author line |
+| Dependabot PRs #1-#4 (actions checkout 4 to 7, setup-python 5 to 7, upload-artifact 4 to 7, download-artifact 4 to 8) | Open | Merge only after `main` CI is green and each PR's own run passes, or close them. Delete `dependabot.yml` to opt out |
+| Local assistant rules (`CLAUDE.md`, git-ignored): subagents default to the cheaper model; large scratch files are searched, not read whole | Done | Local only; not part of the published package |
+| Publish 0.1.0 with twine (TestPyPI, then PyPI) | Blocked on green CI | Set the date on the `0.1.0` heading first |
+| Push `main` to GitHub (single clean commit `8842cb6`, authored by the maintainer) | Done 2026-11-28 | Older local history intentionally not pushed |
 
 ### Roadmap
 
@@ -77,11 +106,13 @@ Details and acceptance criteria per phase: [requirements/overview.md](requiremen
 
 ### Next steps
 
-1. Push the repository to GitHub, then publish `0.1.0` with twine (TestPyPI, then PyPI, see
-   [deployment process](deployment/deployment-process.md#manual-release-with-twine)); bump the version in `src/pilotrag/_version.py`
-   (single source of truth) if releasing a new number.
-2. Phase 2: `pilotrag init` and `pilotrag check`.
-3. Phase 4 groundwork: incremental ingestion using the already persisted
+1. Get CI green: finish verifying the fix (Python 3.10/3.13, minimum-dependencies install),
+   commit and push it, then decide on the Dependabot PRs (see the tracker).
+2. Publish `0.1.0` with twine (TestPyPI, then PyPI, see
+   [deployment process](deployment/deployment-process.md#manual-release-with-twine)); bump the
+   version in `src/pilotrag/_version.py` (single source of truth) if releasing a new number.
+3. Phase 2: `pilotrag init` and `pilotrag check`.
+4. Phase 4 groundwork: incremental ingestion using the already persisted
    deterministic ids and content hashes.
 
 Open issues: [releases/known-issues.md](releases/known-issues.md).
